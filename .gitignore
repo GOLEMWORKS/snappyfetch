@@ -1,0 +1,4 @@
+/snappyfetch
+*.o
+*.out
+*~
