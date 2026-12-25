@@ -1,0 +1,86 @@
+name: Snappyfetch CI/CD
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v6
+
+      - name: Install compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Build
+        run: |
+          make CC=musl-gcc CFLAGS="-Wall -Wextra -O2 -static"
+          strip snappyfetch
+
+      - name: Test
+        run: |
+          file snappyfetch
+          ./snappyfetch
+
+      - name: Create archive
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          pkg="snappyfetch-${GITHUB_REF_NAME#v}-linux-x86_64"
+
+          mkdir -p "$pkg" dist
+
+          cp snappyfetch README.md "$pkg/"
+          cp /usr/share/doc/musl/copyright "$pkg/LICENSE-musl.txt"
+
+          echo 'Install: sudo install -Dm755 snappyfetch /usr/local/bin/snappyfetch' > "$pkg/INSTALL.txt"
+
+          tar -czf "dist/$pkg.tar.gz" "$pkg"
+
+          cd dist
+          sha256sum *.tar.gz > SHA256SUMS
+
+      - name: Upload artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: dist/
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            dist/*.tar.gz \
+            dist/SHA256SUMS \
+            --verify-tag \
+            --generate-notes
