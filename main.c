@@ -4,9 +4,52 @@
 #include <sys/sysinfo.h>
 #include <sys/statvfs.h>
 #include <string.h>
+#include <stdarg.h>
 
 #define BLUE "\033[38;2;122;162;247m"
 #define RESET "\033[0m"
+
+static const char *logo[] = {
+		"        /\\",
+		"       /  \\",
+		"      /    \\",
+		"     /      \\",
+		"    /   /\\   \\",
+		"   /   /  \\   \\",
+		"  /___/    \\___\\"
+	};
+
+static int logo_line = 0;
+
+void print_pallete(void) {
+		printf("\n%18s", "");
+		
+		for(int i = 0; i < 8; i++) {
+				printf("\033[48;5;%dm \033[0m", i);
+			}
+			
+		printf("\n");
+	}
+
+void print_row(const char *label, const char *format, ...) {
+		const char *art = "";
+
+		if (logo_line < 7)
+			art = logo[logo_line++];
+
+		printf(BLUE "%-18s" RESET, art);
+
+		if (label != NULL)
+			printf(BLUE "%-10s" RESET, label);
+
+		va_list args;
+
+		va_start(args, format);
+		vprintf(format, args);
+		va_end(args);
+
+		printf("\n");
+	}
 
 void print_battery(void) {
 		FILE *file = fopen("/sys/class/power_supply/BAT0/capacity", "r");
@@ -17,7 +60,7 @@ void print_battery(void) {
 		int percent;
 		
 		if (fscanf(file, "%d", &percent) == 1) {
-				printf(BLUE "Battery:  " RESET "%d%%\n", percent);
+				print_row("Battery:", "%d%%", percent);
 			}
 			fclose(file);
 	}
@@ -37,7 +80,7 @@ void print_os(const char *arch) {
 			}
 			fclose(file);
 			
-			printf(BLUE "OS:   " RESET "%s %s\n", name, arch);
+			print_row("OS: ", "%s %s", name, arch);
 }
 
 void print_cpu(void) {
@@ -60,7 +103,7 @@ void print_cpu(void) {
 										
 									model[strcspn(model, "\n")] = '\0';
 									
-									printf(BLUE "CPU:    " RESET "%s\n", model);
+									print_row("CPU: ", "%s", model);
 								}
 								
 								break;
@@ -93,7 +136,7 @@ void print_memory(void) {
 		double used = (total - available) / 1048576.0;
 		double ram = total / 1048576.0;
 		
-		printf(BLUE "Memory: " RESET "%.2f / %.2f GiB\n", used, ram);
+		print_row("Memory: ", "%.2f / %.2f GiB", used, ram);
 			
 	}
 
@@ -118,22 +161,22 @@ int main(void) {
 			
 			double disk_used = (double)(disk.f_blocks - disk.f_bfree) * disk.f_frsize / gib;
 			
-			printf(BLUE "%s@%s\n" RESET, user ? user : "unknown", sys.nodename);
+			print_row(NULL, BLUE "%s@%s" RESET, user ? user : "unknown", sys.nodename);
 			
-			printf("------------------------------------------------------\n");
-			
-			printf(BLUE "System:  " RESET "%s %s\n", sys.sysname, sys.machine);
+			print_row(NULL, "------------------------------------------------------");
 			
 			print_os(sys.machine);
 			print_cpu();
 			
-			printf(BLUE "Kernel:  " RESET "%s\n", sys.release);
-			printf(BLUE "Desktop:  " RESET "%s\n", desktop ? desktop : "unknown");
-			printf(BLUE "Uptime:  " RESET "%ldh %ldm\n", info.uptime / 3600, (info.uptime % 3600) / 60);
-			printf(BLUE "Disk:  " RESET "%.2f / %.2f GiB\n", disk_used, disk_total);
+			print_row("Kernel:", "%s", sys.release);
+			print_row("Desktop:", "%s", desktop ? desktop : "unknown");
+			print_row("Uptime:","%ldh %ldm", info.uptime / 3600, (info.uptime % 3600) / 60);
+			print_row("Disk:", "%.2f / %.2f GiB", disk_used, disk_total);
 
 			print_battery();			
 			print_memory();
+
+			print_pallete();
 
 			return 0;
 			
